@@ -1,0 +1,180 @@
+<div class="usuarios-container">
+  <h1>👥 Sistema de Documentos por Usuario (Patrón Composite)</h1>
+
+  @for (usuario of usuarios; track usuario.id) {
+    <div class="usuario-card">
+      <!-- COMPONENTE USUARIO -->
+      <div class="usuario-header">
+        <h2>{{ usuario.nombre }}</h2>
+        <p class="email">{{ usuario.email }}</p>
+      </div>
+
+      <!-- COMPONENTE TABLA DE DOCUMENTOS -->
+      <div class="tabla-documentos">
+        <div class="tabla-header">
+          <h3>{{ usuario.documentoTable.nombre }}</h3>
+          <div class="tabla-controls">
+            <!-- Selector de modo: lectura/edicion -->
+            <div class="modo-selector">
+              <label>
+                <input
+                  type="radio"
+                  name="modo-{{ usuario.id }}"
+                  value="lectura"
+                  [checked]="usuario.documentoTable.modo === 'lectura'"
+                  (change)="cambiarModo(usuario, 'lectura')"
+                />
+                📖 Lectura
+              </label>
+              <label>
+                <input
+                  type="radio"
+                  name="modo-{{ usuario.id }}"
+                  value="edicion"
+                  [checked]="usuario.documentoTable.modo === 'edicion'"
+                  (change)="cambiarModo(usuario, 'edicion')"
+                />
+                ✏️ Edición
+              </label>
+            </div>
+
+            <!-- Botón para activar/desactivar todos -->
+            @if (estaEnEdicion(usuario)) {
+              <button class="btn-toggle-all" (click)="toggleTodos(usuario)">
+                {{ usuario.documentoTable.activo ? '❌ Desactivar Todos' : '✅ Activar Todos' }}
+              </button>
+            }
+          </div>
+        </div>
+
+        <!-- Mensaje de sincronización -->
+        @if (mensajeSincronizacion[usuario.id]) {
+          <div class="sync-message" [class.error]="mensajeSincronizacion[usuario.id].includes('❌')">
+            {{ mensajeSincronizacion[usuario.id] }}
+          </div>
+        }
+
+        <!-- Controles de Paginación Superior -->
+        @if (obtenerTodosDocumentos(usuario).length > 0) {
+          <div class="pagination-controls">
+            <div class="items-per-page">
+              <label for="items-{{ usuario.id }}">Mostrar:</label>
+              <select 
+                [id]="'items-' + usuario.id"
+                [value]="usuario.documentoTable.itemsPorPagina"
+                (change)="cambiarItemsPorPagina(usuario, +$event.target.value)"
+              >
+                <option [value]="3">3 documentos</option>
+                <option [value]="5">5 documentos</option>
+                <option [value]="10">10 documentos</option>
+                <option [value]="usuario.documentoTable.obtenerTotalPaginas() * usuario.documentoTable.itemsPorPagina">Todos</option>
+              </select>
+            </div>
+
+            <div class="pagination-info">
+              Página {{ usuario.documentoTable.paginaActual }} de {{ usuario.documentoTable.obtenerTotalPaginas() }}
+              ({{ obtenerTodosDocumentos(usuario).length }} total)
+            </div>
+          </div>
+        }
+
+        <!-- COMPONENTES DOCUMENTO ITEM -->
+        <div class="documentos-list">
+          @if (obtenerTodosDocumentos(usuario).length === 0) {
+            <p class="no-docs">Sin documentos</p>
+          } @else {
+            @for (doc of obtenerDocumentos(usuario); track doc.id) {
+              <div class="documento-item" [class.inactivo]="!doc.activo">
+                <div class="doc-info">
+                  <span class="doc-nombre">{{ doc.nombre }}</span>
+                  <span class="doc-desc">{{ doc.descripcion }}</span>
+                </div>
+
+                <div class="doc-controls">
+                  <!-- Toggle activado/desactivado -->
+                  @if (estaEnEdicion(usuario)) {
+                    <label class="switch">
+                      <input
+                        type="checkbox"
+                        [checked]="doc.activo"
+                        (change)="toggleDocumento(doc)"
+                      />
+                      <span class="slider"></span>
+                    </label>
+                  } @else {
+                    <span class="status-badge" [class.activo]="doc.activo">
+                      {{ doc.activo ? '✅ Activo' : '❌ Inactivo' }}
+                    </span>
+                  }
+
+                  <!-- Botón eliminar -->
+                  @if (estaEnEdicion(usuario)) {
+                    <button
+                      class="btn-delete"
+                      (click)="eliminarDocumento(usuario, doc.id)"
+                      title="Eliminar documento"
+                    >
+                      🗑️
+                    </button>
+                  }
+                </div>
+              </div>
+            }
+          }
+        </div>
+
+        <!-- Controles de Paginación Inferior -->
+        @if (usuario.documentoTable.obtenerTotalPaginas() > 1) {
+          <div class="pagination-buttons">
+            <button
+              class="btn-pag"
+              (click)="paginaAnterior(usuario)"
+              [disabled]="usuario.documentoTable.paginaActual === 1"
+            >
+              ⬅️ Anterior
+            </button>
+
+            @for (pagina of obtenerPaginasArray(usuario); track pagina) {
+              <button
+                class="btn-pag btn-pagina"
+                [class.activa]="usuario.documentoTable.paginaActual === pagina"
+                (click)="irAPagina(usuario, pagina)"
+              >
+                {{ pagina }}
+              </button>
+            }
+
+            <button
+              class="btn-pag"
+              (click)="paginaSiguiente(usuario)"
+              [disabled]="usuario.documentoTable.paginaActual === usuario.documentoTable.obtenerTotalPaginas()"
+            >
+              Siguiente ➡️
+            </button>
+          </div>
+        }
+
+        <!-- Resumen de la tabla -->
+        <div class="tabla-stats">
+          📊 Total: {{ obtenerTodosDocumentos(usuario).length }} | 
+          ✅ Activos: {{ usuario.documentoTable.contarActivos() }}
+        </div>
+
+        <!-- Botón de sincronización (solo en edición) -->
+        @if (estaEnEdicion(usuario)) {
+          <button 
+            class="btn-sync"
+            (click)="sincronizarDocumentos(usuario)"
+            [disabled]="sinchronizando[usuario.id]"
+          >
+            @if (sinchronizando[usuario.id]) {
+              ⏳ Sincronizando...
+            } @else {
+              💾 Guardar Cambios en BD
+            }
+          </button>
+        }
+      </div>
+    </div>
+  }
+</div>
